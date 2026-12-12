@@ -492,7 +492,7 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Download artifacts from the Actions tab for detailed reports." >> "$GITHUB_STEP_SUMMARY"
 
-  # Aggregate internal CI result; repository protection is enforced by jclee-bot checks.
+  # Aggregate internal CI result; PR checks separately handles workflow lint and secret scanning.
   ci-gate:
     needs:
       [
