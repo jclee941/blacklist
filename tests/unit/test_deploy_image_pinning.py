@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import gzip
 import os
 import re
+import subprocess
 from pathlib import Path
-
+from textwrap import dedent
 
 REPO_ROOT = Path(__file__).parents[2]
 DEPLOY_DIR = REPO_ROOT / "deploy"
@@ -59,7 +61,7 @@ def test_installer_exports_the_version_it_loaded() -> None:
 def test_source_installer_resolves_the_repository_version() -> None:
     installer = INSTALLER.read_text(encoding="utf-8")
 
-    assert '${SCRIPT_DIR}/../VERSION' in installer
+    assert "${SCRIPT_DIR}/../VERSION" in installer
 
 
 def test_development_builds_receive_the_declared_version() -> None:
@@ -68,23 +70,45 @@ def test_development_builds_receive_the_declared_version() -> None:
     assert compose.count("APP_VERSION: ${BLACKLIST_VERSION:-0.0.0-dev}") == len(RELEASE_SERVICES)
 
 
-def test_bundle_images_carry_the_version_tag() -> None:
-    # Given: this pinning is only correct if the saved images really are tagged
-    # with the version rather than latest.
+def test_bundle_images_carry_the_version_tag(tmp_path: Path) -> None:
     workflow = BUILD_WORKFLOW.read_text(encoding="utf-8")
-    # Then: the packaging step saves them under the version tag.
-    assert re.search(
-        r"docker save blacklist-\$\{\{ matrix\.service \}\}:\$\{\{ inputs\.version \}\}",
-        workflow,
+    metadata = workflow.split("      - name: Set image tags\n", 1)[1].split("\n      - ", 1)[0]
+    export = workflow.split("      - name: Export image\n", 1)[1].split("\n      - ", 1)[0]
+    assert "id: meta" in metadata
+    assert "SERVICE: ${{ matrix.service }}" in metadata
+    assert "VERSION: ${{ inputs.version }}" in metadata
+    assert "tags: ${{ steps.meta.outputs.tags }}" in workflow
+    assert "IMAGE: ${{ steps.meta.outputs.tags }}" in export
+    assert "SERVICE: ${{ matrix.service }}" in export
+
+    # Run both workflow snippets, replacing only Docker. The archive must contain
+    # the exact reference that was passed to the build, including its version.
+    docker = tmp_path / "docker"
+    docker.write_text(
+        '#!/bin/sh\n[ "$#" -eq 2 ] && [ "$1" = save ] || exit 1\nprintf "%s" "$2"\n',
+        encoding="utf-8",
     )
+    docker.chmod(0o755)
+    version = "1.7.3-rc.4"
+    output = tmp_path / "outputs"
+    tag_script = dedent(metadata.split("run: |\n", 1)[1])
+    export_script = dedent(export.split("run: |\n", 1)[1])
+    for image in RELEASE_SERVICES:
+        service = image.removeprefix("blacklist-")
+        env = {"PATH": f"{tmp_path}:{os.defpath}", "SERVICE": service, "VERSION": version, "GITHUB_OUTPUT": str(output)}
+        output.write_text("", encoding="utf-8")
+        subprocess.run(["bash", "-eo", "pipefail", "-c", tag_script], cwd=tmp_path, env=env, check=True)
+        key, _, tag = output.read_text(encoding="utf-8").strip().partition("=")
+        assert key == "tags" and tag == f"{image}:{version}"
+        env["IMAGE"] = tag
+        subprocess.run(["bash", "-eo", "pipefail", "-c", export_script], cwd=tmp_path, env=env, check=True)
+        assert gzip.decompress((tmp_path / f"{image}.tar.gz").read_bytes()).decode() == f"{image}:{version}"
 
 
 def test_upgrade_refreshes_the_deployment_version(tmp_path: Path) -> None:
     # Given: an env file left behind by an OLDER install. setup_secrets() never
     # rewrites an existing file, so a stale BLACKLIST_VERSION would make compose
     # resolve the previous image tag and silently redeploy the old release.
-    import subprocess
-
     installer = tmp_path / "install.sh"
     _ = installer.write_bytes(INSTALLER.read_bytes())
     # The shipped bundle carries a VERSION file next to install.sh; the installer
