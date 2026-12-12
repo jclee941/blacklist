@@ -34,7 +34,7 @@ Repository-local GitHub Actions automation: CI, security scanning, image publish
 ## REQUIRED AUTOMATION CHECKS
 
 - `ci.yml` runs both `validate-automation` and `docs-check` on every push/PR; `ci-gate` aggregates both.
-- Live required checks (branch protection on `master`): `jclee-bot / secret-scan`, `jclee-bot / actionlint` (external checks), and `ci-gate` (this repo's own aggregate job) — `pr-metadata` is no longer required. See `.github/WORKFLOWS.md` for narrative detail.
+- Live required checks (branch protection on `master`): `secret-scan`, `actionlint` (PR checks), and `ci-gate` (this repo's own aggregate job) — `pr-metadata` is no longer required. See `.github/WORKFLOWS.md` for narrative detail.
 - Run `python3 .github/scripts/validate_automation_contracts.py`, `actionlint`, and the applicable Compose config render locally before changing any workflow.
 
 ## ANTI-PATTERNS

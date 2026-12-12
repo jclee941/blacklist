@@ -16,7 +16,7 @@ GitHub Actions for this application live in `.github/workflows/`. They are repos
 
 ## CI Flow
 
-`ci.yml` determines changed areas and runs relevant lint/tests. When an image build is needed it builds all five artifacts once; Trivy and Playwright reuse them, and `ci-gate` summarizes the complete run. Branch protection requires `jclee-bot / secret-scan`, `jclee-bot / actionlint`, and `ci-gate`. A successful `master` run triggers `publish-latest.yml`, which downloads those exact artifacts and publishes `latest` without rebuilding.
+`ci.yml` determines changed areas and runs relevant lint/tests. When an image build is needed it builds all five artifacts once; Trivy and Playwright reuse them, and `ci-gate` summarizes the complete run. Branch protection requires `secret-scan`, `actionlint`, and `ci-gate`. A successful `master` run triggers `publish-latest.yml`, which downloads those exact artifacts and publishes `latest` without rebuilding.
 
 ## Release Flow
 
