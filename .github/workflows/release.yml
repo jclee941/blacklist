@@ -470,8 +470,19 @@ jobs:
     steps:
       - name: Slack notification
         if: vars.SLACK_WEBHOOK_URL != ''
+        env:
+          SLACK_URL: ${{ vars.SLACK_WEBHOOK_URL }}
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          FAILED: ${{ contains(needs.*.result, 'failure') }}
+        shell: bash
         run: |
-          STATUS="${{ contains(needs.*.result, 'failure') && ':x: Failed' || ':white_check_mark: Success' }}"
-          curl -fsS -X POST "${{ vars.SLACK_WEBHOOK_URL }}" \
-            -H 'Content-type: application/json' \
-            --data "{\"text\": \"Blacklist ${{ needs.validate.outputs.version }} release ${{ contains(needs.*.result, 'failure') && 'FAILED' || 'completed' }}\", \"blocks\": [{\"type\": \"section\", \"text\": {\"type\": \"mrkdwn\", \"text\": \"*Blacklist Release ${{ needs.validate.outputs.version }}*\\nStatus: ${STATUS}\\n<${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}|View Release>\"}}]}"
+          set -euo pipefail
+          status=':white_check_mark: Success'
+          result=completed
+          if [[ "$FAILED" == true ]]; then status=':x: Failed'; result=FAILED; fi
+          jq -n --arg version "$RELEASE_VERSION" --arg status "$status" --arg result "$result" \
+            --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME" \
+            '{text: ("Blacklist " + $version + " release " + $result),
+              blocks: [{type: "section", text: {type: "mrkdwn",
+                text: ("*Blacklist Release " + $version + "*\nStatus: " + $status + "\n<" + $url + "|View Release>")}}]}' \
+          | curl -fsS -X POST -H 'Content-type: application/json' --data-binary @- "$SLACK_URL"

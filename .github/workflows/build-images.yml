@@ -51,9 +51,11 @@ jobs:
 
       - name: Set image tags
         id: meta
+        env:
+          SERVICE: ${{ matrix.service }}
+          VERSION: ${{ inputs.version }}
         run: |
-          SERVICE="${{ matrix.service }}"
-          VERSION="${{ inputs.version }}"
+          [[ "$VERSION" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || exit 1
           TAGS="blacklist-${SERVICE}:${VERSION}"
           echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
 
@@ -72,9 +74,12 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Export image
+        env:
+          SERVICE: ${{ matrix.service }}
+          IMAGE: ${{ steps.meta.outputs.tags }}
+        shell: bash
         run: |
-          docker save blacklist-${{ matrix.service }}:${{ inputs.version }} | \
-            gzip > blacklist-${{ matrix.service }}.tar.gz
+          docker save "$IMAGE" | gzip > "blacklist-${SERVICE}.tar.gz"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
